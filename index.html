@@ -332,7 +332,8 @@ function timerAdvance(w, now) {
   if (!o.running || o.done) return o;
   while (now >= o.endAt) {
     if (o.idx >= w.stages.length - 1) { o.done = true; o.running = false; o.remainMs = 0; o.events.push('done'); return o; }
-    o.idx++; o.endAt += w.stages[o.idx].min * 60000; o.events.push('stage');
+    // 구간이 끝나면 다음 구간으로 넘어가되 자동 시작하지 않고 멈춤 (사용자가 시작을 눌러야 진행)
+    o.idx++; o.running = false; o.remainMs = w.stages[o.idx].min * 60000; o.events.push('stage'); return o;
   }
   o.remainMs = o.endAt - now; return o;
 }
@@ -347,6 +348,13 @@ function resetWorkout() {
 }
 let actx = null;
 function beep(n) { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); for (let i = 0; i < n; i++) { const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime + i * .28; o.frequency.value = 880; o.connect(g); g.connect(actx.destination); g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.25, t + .02); g.gain.exponentialRampToValueAtTime(.0001, t + .2); o.start(t); o.stop(t + .22); } } catch (e) { } }
+function melody(final) {
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume();
+    const notes = final ? [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5] : [659.25, 783.99, 987.77, 783.99], t0 = actx.currentTime + .05;
+    notes.forEach((f, i) => { const o = actx.createOscillator(), g = actx.createGain(), t = t0 + i * .26; o.type = 'triangle'; o.frequency.value = f; o.connect(g); g.connect(actx.destination); g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.3, t + .03); g.gain.exponentialRampToValueAtTime(.0001, t + .24); o.start(t); o.stop(t + .26); });
+  } catch (e) { }
+}
 const buzz = () => { try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (e) { } };
 let wake = null;
 async function lock() { try { if (navigator.wakeLock && !wake) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); } } catch (e) { } }
@@ -611,7 +619,7 @@ function updTimer() {
   const now = nowMs(), rem = W.running ? Math.max(0, W.endAt - now) : W.remainMs, sec = Math.ceil(rem / 1000), tot = W.stages[W.idx].min * 60000;
   e.textContent = pad(Math.floor(sec / 60)) + ':' + pad(sec % 60);
   $('tmrBar').style.width = (W.done ? 100 : Math.max(0, Math.min(100, 100 * (1 - rem / tot)))) + '%';
-  const b = $('tmrBtn'); b.textContent = W.running ? '⏸ 일시정지' : W.done ? '↻ 다시' : W.started ? '▶ 계속' : '▶ 시작';
+  const b = $('tmrBtn'); b.textContent = W.running ? '⏸ 일시정지' : W.done ? '↻ 다시' : W.started ? (W.remainMs === tot ? '▶ 다음 구간 시작' : '▶ 계속') : '▶ 시작';
   b.style.background = W.running ? '#D97706' : '';
 }
 function lineChart(series, refs, dom, x0, x1, fmtY) {
@@ -1393,8 +1401,8 @@ function runTests() {
     T('구성 직렬화 보존·쓰레기 제거', normalize({ wkPlan: [{ title: 'A', min: 7 }, { title: '', min: 3 }, { title: 'B', min: -4 }] }).wkPlan.length === 1, 'ok');
     S.wkPlan = s0; resetWorkout();
     T('건강탭 증상·생활체크·허리 입력 없음', !document.getElementById('hWaist') && !document.querySelector('[id^=sym_],[id^=life_]') && typeof evaluateGate === 'undefined', 'ok');
-    const w = { stages: [{ min: 1 }, { min: 2 }], idx: 0, running: true, endAt: 60000, remainMs: 60000, done: false }, a = timerAdvance(w, 61000), b = timerAdvance(w, 240000);
-    T('타이머 구간 전환·완료', a.idx === 1 && a.remainMs === 119000 && b.done, a.idx + '/' + a.remainMs + '/' + b.done);
+    const w = { stages: [{ min: 1 }, { min: 2 }], idx: 0, running: true, endAt: 60000, remainMs: 60000, done: false }, a = timerAdvance(w, 61000), w2 = { stages: [{ min: 1 }, { min: 2 }], idx: 1, running: true, endAt: 120000, remainMs: 1, done: false }, b = timerAdvance(w2, 130000);
+    T('구간 종료 시 멈춤(자동 넘김 없음)·마지막은 완료', a.idx === 1 && !a.running && a.remainMs === 120000 && b.done, a.idx + '/' + a.running + '/' + b.done);
     S.cfg.age = 47; S.cfg.heightCm = 177;
     T('89kg 열량 대역 2200~2350', kcalBand(89).join('~') === '2200~2350', kcalBand(89).join('~'));
     T('가족식사 단식 12.5h (8시)', eatingWindow('family', 8).fastH === 12.5, eatingWindow('family', 8).fastH);
@@ -1568,10 +1576,11 @@ let lastDay = today();
 function tick() {
   const now = nowMs();
   if (W.running) {
-    const r = timerAdvance(W, now), changed = r.idx !== W.idx;
+    const oldEnd = W.endAt, r = timerAdvance(W, now), changed = r.idx !== W.idx;
+    if (changed && !r.running && !r.done && W.runFrom != null) { W.elapsedMs += oldEnd - W.runFrom; W.runFrom = null; unlock(); }
     Object.assign(W, { idx: r.idx, endAt: r.endAt, running: r.running, remainMs: r.remainMs, done: r.done });
-    if (r.events.length) { beep(r.done ? 3 : 1); buzz(); }
-    if (r.done) { W.done = false; W.running = true; completeWorkout(now); } else if (changed && TAB === 'health' && SUB.health === 'work') render();
+    if (r.events.length) { melody(r.done); buzz(); }
+    if (r.done) { W.done = false; W.running = true; completeWorkout(now); } else if (changed) { toast('✅ 구간 종료 — 준비되면 ▶ 시작을 눌러 주세요', 4000); if (TAB === 'health' && SUB.health === 'work') render(); }
   }
   updTimer();
   const t = today(); if (t !== lastDay) { lastDay = t; if (!W.started) resetWorkout(); render(); }
