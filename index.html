@@ -482,7 +482,7 @@ function pillarStat(key, t) {
 }
 function vHome(t) {
   const G0 = S.guide;
-  let h = (!sortedDates(S).length && !S.diary.length && !S.books.length ? '<div class="vd warn"><div class="t"><span>👋 처음이세요?</span></div><p>설정 → <b>백업·기존 앱 가져오기</b>로 \'내 초기 데이터\' 파일이나 예전 백업을 불러오면 목표·로드맵·기록이 채워져요.</p><button class="btn sm pri" style="margin-top:8px" data-act="import">📥 지금 가져오기</button></div>' : '') + '<div class="card" style="border-top:4px solid var(--pine)"><div class="h" style="margin-bottom:6px"><div><div class="lbl">방향</div><div style="font-size:18px;font-weight:900;color:var(--pine)">' + esc(G0.dir) + '</div></div><button class="icon" data-act="go" data-arg="settings:guide" aria-label="지침 수정">✎</button></div>' +
+  let h = installBanner() + (!sortedDates(S).length && !S.diary.length && !S.books.length ? '<div class="vd warn"><div class="t"><span>👋 처음이세요?</span></div><p>설정 → <b>백업·기존 앱 가져오기</b>로 \'내 초기 데이터\' 파일이나 예전 백업을 불러오면 목표·로드맵·기록이 채워져요.</p><button class="btn sm pri" style="margin-top:8px" data-act="import">📥 지금 가져오기</button></div>' : '') + '<div class="card" style="border-top:4px solid var(--pine)"><div class="h" style="margin-bottom:6px"><div><div class="lbl">방향</div><div style="font-size:18px;font-weight:900;color:var(--pine)">' + esc(G0.dir) + '</div></div><button class="icon" data-act="go" data-arg="settings:guide" aria-label="지침 수정">✎</button></div>' +
     '<div class="row s" style="justify-content:space-between;margin-bottom:10px"><span><span class="lbl">목적</span> <b>' + esc(G0.goal) + '</b></span><span class="pill p-a">판단기준 · ' + esc(G0.crit) + '?</span></div>';
   h += G0.pillars.map((p, i) => { const st = pillarStat(p.key, t);
     return '<' + (st.go ? 'button data-act="go" data-arg="' + st.go + '"' : 'div') + ' style="display:block;width:100%;text-align:left;border:0;background:none;padding:9px 0;border-top:1px solid var(--line);font:inherit;color:inherit">' +
@@ -706,8 +706,17 @@ function editBook(id) {
   SHEET_KIND = 'book';
 }
 let BOOK_SAVED = null, SHEET_KIND = '';
-let INSTALL = null; window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); INSTALL = e; if (TAB === 'settings') render(); });
-window.addEventListener('appinstalled', () => { INSTALL = null; toast('📲 홈 화면에 설치했어요'); });
+let INSTALL = null; window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); INSTALL = e; if (TAB === 'settings' || TAB === 'home') render(); });
+window.addEventListener('appinstalled', () => { INSTALL = null; toast('📲 홈 화면에 설치했어요'); render(); });
+const isWeb = () => /^https?:$/.test(location.protocol);
+const hideInst = () => { try { return localStorage.getItem('lsw_hide_install') === '1'; } catch (e) { return false; } };
+function installBanner() {
+  if (isStandalone() || !isWeb() || hideInst()) return '';
+  return '<div class="card" style="display:flex;align-items:center;gap:8px;padding:10px 12px;border-left:4px solid var(--pine)"><div style="flex:1;min-width:0"><b class="s">📲 홈 화면에 앱으로 설치</b><div class="xs sub">아이콘으로 바로 열고, 인터넷 없이도 실행돼요</div></div><button class="btn pri sm" data-act="installBtn">설치</button><button class="icon" data-act="hideInst" aria-label="닫기">✕</button></div>';
+}
+function installGuide() {
+  openSheet('📲 앱으로 설치', '<ol class="s" style="margin-left:18px;line-height:2"><li>크롬 오른쪽 위 <b>⋮</b> 메뉴를 누릅니다.</li><li><b>앱 설치</b> 또는 <b>홈 화면에 추가</b>를 누릅니다.</li><li>나오는 창에서 <b>설치</b>를 누릅니다. (바로가기가 아니라 설치를 고르세요)</li><li>홈 화면의 <b>LIFE</b> 아이콘으로 실행합니다.</li></ol><p class="note">크롬 주소창에서 직접 열었을 때만 설치할 수 있어요. 앱 안의 링크나 다른 앱의 브라우저로 열었다면 크롬으로 다시 열어 주세요.</p>', null);
+}
 const isStandalone = () => (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
 /* 완독 기록 입력창 안의 독서노트 버튼: 기록을 먼저 저장한 뒤 그 책의 노트로 */
 function bookFromSheet(arg) {
@@ -1257,7 +1266,7 @@ function vSettings() {
   const web = /^https?:$/.test(location.protocol);
   h += '<div class="card" id="sec-install"><div class="h"><h2>📲 홈 화면 앱</h2>' + (isStandalone() ? pill('p-g', '설치된 앱으로 실행 중') : '') + '</div>' +
     (isStandalone() ? '<p class="s">앱으로 실행 중이에요. 인터넷이 없어도 열립니다(당첨번호 불러오기는 인터넷 필요).</p>' :
-      web ? (INSTALL ? '<button class="btn pri full" data-act="install">📲 이 폰에 앱으로 설치</button>' : '<ol class="s" style="margin-left:18px;line-height:1.8"><li>크롬 오른쪽 위 <b>⋮</b></li><li><b>앱 설치</b> 또는 <b>홈 화면에 추가</b></li><li>앱 서랍·홈 화면의 <b>LIFE</b> 아이콘으로 실행</li></ol>') :
+      web ? (INSTALL ? '<button class="btn pri full" data-act="install">📲 이 폰에 앱으로 설치</button>' : '<button class="btn pri full" data-act="installBtn" style="margin-bottom:8px">📲 앱으로 설치</button><ol class="s" style="margin-left:18px;line-height:1.8"><li>크롬 오른쪽 위 <b>⋮</b></li><li><b>앱 설치</b> 또는 <b>홈 화면에 추가</b></li><li>앱 서랍·홈 화면의 <b>LIFE</b> 아이콘으로 실행</li></ol>') :
       '<p class="s">지금은 <b>파일</b>로 열려 있어요. 인터넷 주소로 열면 설치 버튼이 생기고, 오프라인 실행이 안정됩니다.</p>') +
     '<p class="note">기록은 주소(사이트)마다 따로 저장돼요. 파일 버전에서 옮겨 올 때는 파일 버전 설정 → 전체 백업 → 새 주소에서 가져오기.</p></div>';
   h += '<div class="card"><div class="h"><h2>앱 점검</h2><button class="btn sm" data-act="tests">자가시험 실행</button></div><div id="testOut" class="xs sub">판정·루틴·가져오기 계산을 확인합니다(데이터는 바꾸지 않음).</div></div>';
@@ -1371,6 +1380,7 @@ function runTests() {
     T('업무 한 줄은 주당 1개(같은 주는 갱신)', st2.reviews.length === 1 && st2.reviews[0].text === 'B' && st2.reviews[0].week === '2027-05-31', st2.reviews.length + ',' + st2.reviews[0].week);
     T('자산·돌아보기 직렬화 보존', JSON.stringify(normalize(JSON.parse(JSON.stringify(st2))).assets) === JSON.stringify(st2.assets) && normalize(JSON.parse(JSON.stringify(st2))).reviews.length === 1, 'ok');
     T('녹음 전사·말로 메모 기능 제거', typeof recStart === 'undefined' && typeof recBlock === 'undefined' && typeof ocrItem === 'undefined' && !noteBar('x').includes('말로'), 'ok');
+    T('설치 배너: 파일 열기·설치됨이면 숨김', installBanner() === '' , 'ok');
     T('식단 탭 제거', !document.querySelector('[data-arg="health:diet"]') && typeof vDiet === 'undefined', 'ok');
     T('로또 회차 계산 (1251회=2026-11-21)', drawDate(1251) === '2026-11-21' && latestRound(new Date(2026, 10, 21, 20, 0).getTime()) === 1250 && latestRound(new Date(2026, 10, 21, 21, 0).getTime()) === 1251 && latestRound(new Date(2026, 10, 29, 12).getTime()) === 1252, latestRound(new Date(2026, 10, 29, 12).getTime()));
     const dw = { nums: [1, 2, 3, 4, 5, 6], bonus: 7 };
@@ -1407,6 +1417,8 @@ document.addEventListener('click', ev => {
     case 'sub': { const [k, v] = arg.split(':'); SUB[k] = v; render(); break; }
     case 'go': { const [k, v] = arg.split(':'); TAB = k; SUB[k] = v; if (k === 'health' && v === 'rec') hDate = today(); render(); window.scrollTo(0, 0); const sec = $('sec-' + v); if (k === 'settings' && sec) sec.scrollIntoView(); break; }
     case 'saveGuide': saveGuide(); break;
+    case 'installBtn': if (INSTALL) { INSTALL.prompt(); INSTALL.userChoice.finally(() => { INSTALL = null; render(); }); } else installGuide(); break;
+    case 'hideInst': try { localStorage.setItem('lsw_hide_install', '1'); } catch (e) { } render(); break;
     case 'install': if (INSTALL) { INSTALL.prompt(); INSTALL.userChoice.finally(() => { INSTALL = null; render(); }); } break;
     case 'savePlan': savePlan(); break;
     case 'addDday': { const n = val('ddN'), d = $('ddD').value; if (!n || !isDate(d)) { toast('⚠️ 이름과 날짜를 입력하세요'); break; } S.ddays.push({ id: uid(), name: n.slice(0, 30), date: d, repeat: $('ddR').checked }); save(); toast('D-day를 추가했어요'); render(); $('sec-dday').scrollIntoView(); break; }
