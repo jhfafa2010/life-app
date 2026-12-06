@@ -511,7 +511,7 @@ function closeSheet() { SHEET_KIND = ''; $('sheetWrap').classList.add('hidden');
 const val = id => { const e = $(id); return e ? e.value.trim() : ''; };
 function render() {
   const t = today(), d = new Date(nowMs());
-  { const ih = $('instHdr'); if (ih) ih.hidden = isStandalone() || !isWeb(); }
+  { const ih = $('instHdr'); if (ih) { ih.hidden = isStandalone(); ih.textContent = isWeb() ? '📲 설치' : '🌐 웹에서 설치'; } }
   $('hdrDate').textContent = (d.getMonth() + 1) + '.' + d.getDate() + ' (' + DKO[DAYS[d.getDay()]] + ')';
   $('themeBtn').textContent = document.body.classList.contains('dark') ? '☀️' : '🌙';
   $('tabbar').innerHTML = TABS.map(([k, i, l]) => '<button data-act="tab" data-arg="' + k + '" class="' + (TAB === k ? 'on' : '') + '" aria-label="' + l + '"><i>' + i + '</i>' + l + '</button>').join('');
@@ -774,9 +774,11 @@ let BOOK_SAVED = null, SHEET_KIND = '';
 let INSTALL = null; window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); INSTALL = e; if (TAB === 'settings' || TAB === 'home') render(); });
 window.addEventListener('appinstalled', () => { INSTALL = null; toast('📲 홈 화면에 설치했어요'); render(); });
 const isWeb = () => /^https?:$/.test(location.protocol);
+const APP_URL = 'https://jhfafa2010.github.io/life-app/';
 const hideInst = () => { try { return localStorage.getItem('lsw_hide_install') === '1'; } catch (e) { return false; } };
 function installBanner() {
-  if (isStandalone() || !isWeb() || hideInst()) return '';
+  if (isStandalone() || hideInst()) return '';
+  if (!isWeb()) return '<div class="card" style="display:flex;align-items:center;gap:8px;padding:10px 12px;border-left:4px solid var(--amb)"><div style="flex:1;min-width:0"><b class="s">🌐 지금은 파일로 열려 있어요</b><div class="xs sub">설치하려면 웹 주소에서 열어야 해요</div></div><button class="btn pri sm" data-act="installBtn">웹에서 설치</button><button class="icon" data-act="hideInst" aria-label="닫기">✕</button></div>';
   return '<div class="card" style="display:flex;align-items:center;gap:8px;padding:10px 12px;border-left:4px solid var(--pine)"><div style="flex:1;min-width:0"><b class="s">📲 홈 화면에 앱으로 설치</b><div class="xs sub">아이콘으로 바로 열고, 인터넷 없이도 실행돼요</div></div><button class="btn pri sm" data-act="installBtn">설치</button><button class="icon" data-act="hideInst" aria-label="닫기">✕</button></div>';
 }
 function installGuide() {
@@ -1588,7 +1590,7 @@ function runTests() {
     T('업무 한 줄은 주당 1개(같은 주는 갱신)', st2.reviews.length === 1 && st2.reviews[0].text === 'B' && st2.reviews[0].week === '2027-05-31', st2.reviews.length + ',' + st2.reviews[0].week);
     T('자산·돌아보기 직렬화 보존', JSON.stringify(normalize(JSON.parse(JSON.stringify(st2))).assets) === JSON.stringify(st2.assets) && normalize(JSON.parse(JSON.stringify(st2))).reviews.length === 1, 'ok');
     T('녹음 전사·말로 메모 기능 제거', typeof recStart === 'undefined' && typeof recBlock === 'undefined' && typeof ocrItem === 'undefined' && !noteBar('x').includes('말로'), 'ok');
-    T('설치 버튼: https면 표시·파일 열기면 숨김', (isWeb() ? !$('instHdr').hidden : (installBanner() === '' && $('instHdr').hidden)), 'ok');
+    T('설치 버튼: 설치 앱이 아니면 항상 표시 (파일이면 웹 이동)', !isStandalone() ? (!$('instHdr').hidden && (isWeb() || installBanner().includes('웹에서 설치'))) : $('instHdr').hidden, 'ok');
     T('무소음 연속촬영 기능 존재', typeof camOpen === 'function', 'ok');
     T('식단 탭 제거', !document.querySelector('[data-arg="health:diet"]') && typeof vDiet === 'undefined', 'ok');
     T('로또 회차 계산 (1251회=2026-11-21)', drawDate(1251) === '2026-11-21' && latestRound(new Date(2026, 10, 21, 20, 0).getTime()) === 1250 && latestRound(new Date(2026, 10, 21, 21, 0).getTime()) === 1251 && latestRound(new Date(2026, 10, 29, 12).getTime()) === 1252, latestRound(new Date(2026, 10, 29, 12).getTime()));
@@ -1646,7 +1648,7 @@ document.addEventListener('click', ev => {
     case 'sub': { const [k, v] = arg.split(':'); SUB[k] = v; render(); break; }
     case 'go': { const [k, v] = arg.split(':'); TAB = k; SUB[k] = v; if (k === 'health' && v === 'rec') hDate = today(); render(); window.scrollTo(0, 0); const sec = $('sec-' + v); if (k === 'settings' && sec) sec.scrollIntoView(); break; }
     case 'saveGuide': saveGuide(); break;
-    case 'installBtn': if (INSTALL) { INSTALL.prompt(); INSTALL.userChoice.finally(() => { INSTALL = null; render(); }); } else installGuide(); break;
+    case 'installBtn': if (!isWeb()) { toast('웹 주소로 이동해요. 지금 기록은 설정 → 백업으로 옮기세요', 4000); setTimeout(() => { location.href = APP_URL; }, 900); } else if (INSTALL) { INSTALL.prompt(); INSTALL.userChoice.finally(() => { INSTALL = null; render(); }); } else installGuide(); break;
     case 'hideInst': try { localStorage.setItem('lsw_hide_install', '1'); } catch (e) { } render(); break;
     case 'install': if (INSTALL) { INSTALL.prompt(); INSTALL.userChoice.finally(() => { INSTALL = null; render(); }); } break;
     case 'savePlan': savePlan(); break;
