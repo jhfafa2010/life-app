@@ -1015,7 +1015,7 @@ const PRIZE_FIX = { 4: 50000, 5: 5000 }; // 1~3등은 회차마다 다름
 const ballCls = n => n <= 10 ? '#FBC400' : n <= 20 ? '#69C8F2' : n <= 30 ? '#FF7272' : n <= 40 ? '#AAAAAA' : '#B0D840';
 const ball = (n, hit, sm) => '<span style="display:inline-grid;place-items:center;width:' + (sm ? 28 : 34) + 'px;height:' + (sm ? 28 : 34) + 'px;border-radius:50%;background:' + ballCls(n) + ';color:#fff;font-weight:800;font-size:' + (sm ? 12 : 14) + 'px;text-shadow:0 1px 1px rgba(0,0,0,.35);' + (hit === false ? 'opacity:.3;' : '') + (hit === true ? 'box-shadow:0 0 0 3px var(--ink);' : '') + '">' + n + '</span>';
 const balls = (nums, d, sm) => '<span class="row" style="gap:5px;flex-wrap:nowrap">' + nums.map(n => ball(n, d ? (d.nums.includes(n) ? true : n === d.bonus ? true : false) : null, sm)).join('') + '</span>';
-const LG = { fixed: [], excl: [], dream: '', games: null, pick: -1, last: null };
+const LG = { fixed: [], dream: '', wheel: [], spin: false, rec: null, last: null };
 const drawOf = r => S.lotto.draws.find(d => d.round === r);
 function vLotto(t) {
   const s = SUB.lotto || 'make';
@@ -1024,40 +1024,42 @@ function vLotto(t) {
   return h;
 }
 const DREAM_MEAN = { 돼지: '재물·횡재수', 용: '명예·승진', 물: '맑은 재물 흐름', 불: '운세 번창', 조상: '길조·보살핌', 금: '금전적 성취', 물고기: '풍요·결실', 똥: '재물 운수' };
-/* 3게임: ① 꿈번호 1게임 ② 게임추천번호 1게임 ③ 고정번호 1게임(선택) → 이 중 무작위 1게임이 추천번호 */
-function buildGames(dream, fixed, excl, rnd) {
-  const dn = dreamNums(dream).nums.filter(n => !excl.includes(n)).slice(0, 6), fx = fixed.filter(n => !excl.includes(n)).slice(0, 6);
-  return [
-    { k: 'dream', t: '💭 꿈번호', nums: dn.length ? makeGame(dn, excl, rnd) : null, why: dn.length ? '꿈 번호 ' + dn.join(', ') + ' 포함' : '꿈을 입력하면 만들어져요' },
-    { k: 'game', t: '🎰 게임 추천번호', nums: makeGame([], excl, rnd), why: '무작위 추첨' },
-    { k: 'fix', t: '📌 고정번호 (선택)', nums: fx.length ? makeGame(fx, excl, rnd) : null, why: fx.length ? '고정 ' + fx.join(', ') + (fx.length < 6 ? ' + 나머지 추첨' : '') : '아래에서 번호를 고정하면 만들어져요' }];
+/* 꿈(입력) · 게임(회전판) · 고정번호(번호 넣기) → 각 번호를 보여주고, 세 묶음의 숫자 중 무작위로 6개 추출 */
+const SRC_ICON = { dream: '💭', wheel: '🎡', fix: '📌', fill: '🎲' };
+function parseFixed(str) { const out = []; (String(str).match(/\d+/g) || []).map(Number).forEach(n => { if (n >= 1 && n <= 45 && !out.includes(n) && out.length < 6) out.push(n); }); return out; }
+function recommendFrom(dream, wheel, fixed, rnd) {
+  rnd = rnd || Math.random;
+  const src = {}; fixed.forEach(n => { src[n] = 'fix'; }); wheel.forEach(n => { if (!src[n]) src[n] = 'wheel'; }); dreamNums(dream).nums.forEach(n => { if (!src[n]) src[n] = 'dream'; });
+  const pool = Object.keys(src).map(Number), picked = [];
+  while (picked.length < 6 && pool.length) picked.push(pool.splice(Math.floor(rnd() * pool.length), 1)[0]);
+  const used = {}; picked.forEach(n => { used[n] = src[n]; });
+  const fill = 6 - picked.length; if (fill > 0) { const rest = []; for (let n = 1; n <= 45; n++) if (!picked.includes(n)) rest.push(n); while (picked.length < 6) { const n = rest.splice(Math.floor(rnd() * rest.length), 1)[0]; picked.push(n); used[n] = 'fill'; } }
+  return { nums: picked.sort((a, b) => a - b), src: used, fill };
 }
-function pickGame(games, rnd) { rnd = rnd || Math.random; const ok = games.map((g, i) => g.nums ? i : -1).filter(i => i >= 0); return ok.length ? ok[Math.floor(rnd() * ok.length)] : -1; }
 function vLottoMake() {
-  const nr = nextRound(), dn = dreamNums(LG.dream), G = LG.games || buildGames('', [], [], () => 0).map(g => ({ ...g, nums: null, why: '' }));
-  const LBL = ['💭 꿈번호', '🎰 게임 추천번호', '📌 고정번호 (선택)'];
+  const nr = nextRound(), dn = dreamNums(LG.dream), R = LG.rec;
+  const box = (title, inner, hint) => '<div style="border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:10px"><div class="row" style="justify-content:space-between;margin-bottom:6px"><b class="s">' + title + '</b></div>' + inner + (hint ? '<div class="xs sub" style="margin-top:6px">' + hint + '</div>' : '') + '</div>';
   let h = '<div class="card"><div class="h"><h2>제' + nr + '회 추천 번호</h2><span class="xs sub">' + sd(drawDate(nr)) + ' (토) 추첨</span></div>';
-  h += '<div class="fg"><label class="f" for="lgDream">① 간밤의 꿈 (선택)</label><input id="lgDream" value="' + esc(LG.dream) + '" placeholder="예: 바다에서 황금돼지를 봤다"></div>';
-  h += dn.hit.length ? '<div class="chips" style="margin:-4px 0 10px">' + dn.hit.map(x => '<span class="pill p-g">💭 ' + x + ' · ' + DREAM_MEAN[x] + ' → ' + dreamPair(x).join(', ') + '</span>').join('') + '</div>' : '<p class="xs sub" style="margin:-4px 0 10px">돼지·용·물·불·조상·금·물고기·똥 등이 들어가면 꿈 번호가 생겨요</p>';
-  h += '<div class="lbl" style="margin-bottom:6px">② 3게임 — 이 중 무작위 1게임이 추천번호가 돼요</div>';
-  h += G.map((g, i) => '<div style="border:2px solid ' + (LG.pick === i ? 'var(--pine)' : 'var(--line)') + ';border-radius:12px;padding:10px;margin-bottom:8px;' + (g.nums ? '' : 'opacity:.7') + '"><div class="row" style="justify-content:space-between;margin-bottom:6px"><b class="s">' + LBL[i] + '</b>' + (LG.pick === i ? '<span class="pill p-g">👑 추천 선택</span>' : '') + '</div>' +
-    (g.nums ? balls(g.nums, null, true) : '<div class="xs sub">—</div>') + '<div class="xs sub" style="margin-top:4px">' + esc(g.why || (i === 0 ? '꿈을 입력하면 만들어져요' : i === 1 ? '무작위 추첨' : '아래에서 번호를 고정하면 만들어져요')) + '</div></div>').join('');
-  h += '<button class="btn pri full" data-act="lgGame">🎲 3게임 만들고 1게임 추천받기</button>';
-  if (LG.last) { const tk = S.lotto.tickets.find(x => x.id === LG.last); if (tk) h += '<div class="vd ok" style="margin:10px 0 0"><div class="t"><span>✅ 제' + tk.round + '회 내 번호에 저장했어요</span></div><div style="margin:8px 0">' + balls(tk.nums, null, true) + '</div><div class="row"><button class="btn sm pri" data-act="sub" data-arg="lotto:mine">내 번호 보기</button><button class="btn sm" data-act="lgUndo">되돌리기</button></div></div>'; }
-  h += '<details style="margin-top:12px"><summary>📌 번호 직접 고정·제외 (선택)</summary><div class="xs sub" style="margin:6px 0">한 번 누르면 <b style="color:var(--pine)">고정</b> · 두 번 <b style="color:var(--red)">제외</b> · 세 번 해제</div><div style="display:grid;grid-template-columns:repeat(9,1fr);gap:4px">';
-  for (let n = 1; n <= 45; n++) { const f = LG.fixed.includes(n), x = LG.excl.includes(n);
-    h += '<button data-act="lgNum" data-arg="' + n + '" style="aspect-ratio:1;border-radius:50%;border:2px solid ' + (f ? 'var(--pine)' : x ? 'var(--red)' : 'var(--line)') + ';background:' + (f ? 'var(--pine)' : x ? 'var(--reds)' : 'var(--card)') + ';color:' + (f ? '#fff' : x ? 'var(--red)' : 'var(--ink)') + ';font-weight:800;font-size:13px;padding:0;' + (x ? 'text-decoration:line-through;' : '') + '">' + n + '</button>'; }
-  h += '</div><div class="row xs sub" style="margin-top:8px;justify-content:space-between"><span>고정 ' + LG.fixed.length + '/6 · 제외 ' + LG.excl.length + '</span><button class="btn sm" data-act="lgClear">초기화</button></div></details>';
-  h += '<p class="note">뽑힌 추천 1게임(1,000원)이 다음 회차 내 번호로 자동 저장됩니다. 재미용 — 어떤 조합이든 1등 확률은 1/8,145,060로 같아요.</p></div>';
+  h += box('💭 꿈 번호', '<input id="lgDream" value="' + esc(LG.dream) + '" placeholder="간밤의 꿈 입력 (예: 바다에서 황금돼지를 봤다)">' + (dn.nums.length ? '<div style="margin-top:8px">' + balls(dn.nums, null, true) + '</div>' : ''),
+    dn.hit.length ? dn.hit.map(x => x + '→' + dreamPair(x).join(',')).join(' · ') : '돼지·용·물·불·조상·금·물고기·똥 등이 들어가면 번호가 생겨요');
+  h += box('🎡 게임 (회전판)', '<div style="display:grid;place-items:center;margin:2px 0 8px"><div style="position:relative;width:132px;height:132px"><div style="position:absolute;top:-8px;left:50%;margin-left:-8px;width:0;height:0;border-left:8px solid transparent;border-right:8px solid transparent;border-top:14px solid var(--ink);z-index:2"></div>' +
+    '<div id="lgWheel" style="width:132px;height:132px;border-radius:50%;background:conic-gradient(#FBC400 0 20%,#69C8F2 0 40%,#FF7272 0 60%,#AAAAAA 0 80%,#B0D840 0 100%);border:4px solid var(--ink)"></div><div id="lgWc" style="position:absolute;inset:36px;border-radius:50%;background:var(--card);display:grid;place-items:center;font-weight:900;font-size:22px">' + (LG.wheel.length ? '🎡' : '?') + '</div></div></div>' +
+    (LG.wheel.length ? '<div style="text-align:center">' + balls(LG.wheel, null, true) + '</div>' : '') + '<button class="btn full" style="margin-top:8px" data-act="lgSpin"' + (LG.spin ? ' disabled' : '') + '>' + (LG.spin ? '🎡 도는 중…' : LG.wheel.length ? '🎡 다시 돌리기' : '🎡 회전판 돌리기') + '</button>');
+  h += box('📌 고정번호 (번호 넣기)', '<input id="lgFix" inputmode="numeric" value="' + esc(LG.fixed.join(' ')) + '" placeholder="내 번호 최대 6개 (예: 3 11 19 27)">' + (LG.fixed.length ? '<div style="margin-top:8px">' + balls(LG.fixed, null, true) + '</div>' : ''), '1~45, 띄어쓰기로 구분 · 비워도 돼요');
+  h += '<button class="btn pri full" data-act="lgRec">🎲 번호추천 받기</button><p class="xs sub" style="margin:6px 0 0">위 세 곳의 숫자를 모두 모아 그중 6개를 무작위로 뽑아요 (숫자가 6개 미만이면 모자란 만큼 무작위로 채워요)</p>';
+  if (R) h += '<div class="vd ok" style="margin:10px 0 0"><div class="t"><span>✅ 제' + R.round + '회 추천번호 — 내 번호에 저장했어요</span></div><div style="margin:8px 0">' + balls(R.nums, null, true) + '</div><div class="xs sub" style="margin-bottom:8px">' + R.nums.map(n => SRC_ICON[R.src[n]] + n).join(' · ') + '</div><div class="row"><button class="btn sm pri" data-act="sub" data-arg="lotto:mine">내 번호 보기</button><button class="btn sm" data-act="lgUndo">되돌리기</button></div></div>';
+  h += '<p class="note">💭꿈 · 🎡게임 · 📌고정 · 🎲채움. 재미용 — 어떤 조합이든 1등 확률은 1/8,145,060로 같아요. 추천 1게임(1,000원)이 다음 회차 내 번호로 저장됩니다.</p></div>';
   return h;
 }
+function lottoSpin() {
+  if (LG.spin) return; LG.spin = true; LG.rec = null; LG.last = null; render(); ensureBeep();
+  const w = $('lgWheel'), c = $('lgWc'); if (w) { w.style.transition = 'transform 2s cubic-bezier(.15,.8,.2,1)'; requestAnimationFrame(() => { w.style.transform = 'rotate(' + (1080 + Math.floor(Math.random() * 360)) + 'deg)'; }); }
+  const iv = setInterval(() => { const e = $('lgWc'); if (e) e.textContent = Math.floor(Math.random() * 45) + 1; }, 70);
+  setTimeout(() => { clearInterval(iv); const pool = Array.from({ length: 45 }, (_, i) => i + 1), out = []; while (out.length < 6) out.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]); LG.wheel = out.sort((a, b) => a - b); LG.spin = false; beep(1); buzz(); render(); }, 2100);
+}
 function lottoGame() {
-  if (LG.excl.length > 39) return toast('제외수가 너무 많아요');
-  const G = buildGames(LG.dream, LG.fixed, LG.excl), i = pickGame(G);
-  if (i < 0) return;
-  LG.games = G; LG.pick = i;
-  const tk = { id: uid(), round: nextRound(), type: '추천 (' + G[i].t.replace(/^\S+\s/, '') + ')', nums: G[i].nums };
-  S.lotto.tickets.push(tk); save(); LG.last = tk.id; ensureBeep(); beep(1); buzz(); render();
+  const r = recommendFrom(LG.dream, LG.wheel, LG.fixed), tk = { id: uid(), round: nextRound(), type: '추천 (꿈·게임·고정 중 무작위)', nums: r.nums };
+  S.lotto.tickets.push(tk); save(); LG.rec = { round: tk.round, nums: r.nums, src: r.src }; LG.last = tk.id; ensureBeep(); beep(1); buzz(); render();
 }
 function ensureBeep() { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); } catch (e) { } }
 function vLottoMine() {
@@ -1595,10 +1597,11 @@ function runTests() {
     let gOk = true; for (let i = 0; i < 300; i++) { const g = makeGame([7, 14], [1, 2, 3]); if (g.length !== 6 || new Set(g).size !== 6 || !g.includes(7) || !g.includes(14) || g.some(n => n <= 3 || n > 45)) gOk = false; }
     T('번호 생성: 고정수 포함·제외수 배제·중복 없음', gOk, 'ok');
     T('번호 입력 검증', parseNums('3 11 19 27 34 42', 6) && !parseNums('3 3 19 27 34 42', 6) && !parseNums('3 11 19 27 34 46', 6), 'ok');
-    { const ex = [dreamPair('돼지')[0], 40], G = buildGames('바다 황금돼지 용', [7, 14], ex), ok = G.every(g => g.nums && g.nums.length === 6 && new Set(g.nums).size === 6 && g.nums.every(n => n >= 1 && n <= 45 && !ex.includes(n)));
-      T('로또 3게임: 꿈·추천·고정(7,14 포함) 모두 6개·제외수 배제', ok && G[2].nums.includes(7) && G[2].nums.includes(14) && G[0].nums.includes(dreamNums('바다 황금돼지 용').nums.find(n => !ex.includes(n))), G.map(g => g.nums && g.nums.join('-')).join(' | '));
-      const G2 = buildGames('', [], []); T('꿈·고정 비면 추천 게임만 (선택 항목 건너뜀)', G2[0].nums === null && G2[2].nums === null && G2[1].nums.length === 6 && pickGame(G2, () => 0.99) === 1, 'ok');
-      const hits = [0, 0, 0]; for (let q = 0; q < 300; q++) hits[pickGame(G, Math.random)]++; T('3게임 중 무작위 1게임 추출 (모두 뽑힘)', hits.every(h => h > 30), hits.join('/')); }
+    { const w = [1, 2, 3, 4, 5, 6], f = [7, 14], dr = '바다 황금돼지 용', dset = dreamNums(dr).nums, all = new Set([...w, ...f, ...dset]);
+      let ok = true, seen = new Set(); for (let q = 0; q < 300; q++) { const r = recommendFrom(dr, w, f); if (r.nums.length !== 6 || new Set(r.nums).size !== 6 || r.nums.some(n => !all.has(n)) || r.fill) ok = false; r.nums.forEach(n => seen.add(n)); }
+      T('번호추천: 꿈·게임·고정 숫자 중에서만 6개 무작위', ok && seen.size === all.size, seen.size + '/' + all.size);
+      const e = recommendFrom('', [], []), g = recommendFrom('', [3, 9], [20]); T('숫자가 모자라면 무작위로 채움', e.nums.length === 6 && e.fill === 6 && g.nums.length === 6 && g.nums.includes(3) && g.nums.includes(9) && g.nums.includes(20) && g.fill === 3, 'ok');
+      T('고정번호 입력 해석 (1~45·중복 제거·최대 6개)', parseFixed('3, 11 11 99 0 19 27 34 42 45').join() === '3,11,19,27,34,42', parseFixed('3, 11 11 99 0 19 27 34 42 45').join()); }
     T('독서시간 달성현황 (일 30분·주 210분)', (() => { const o = S.rd, ws = weekStart('2027-06-02'); S.rd = {}; S.rd[ws] = 30; S.rd[addDays(ws, 1)] = 45; S.rd['2027-06-02'] = 20; const x = rdStat('2027-06-02'); S.rd = o; return x.g === 30 && x.wg === 210 && x.wk === 95 && x.hit === 2 && x.today === 20; })(), 'ok');
     T('D-day 경과 년월일', (() => { const a = ymdSince('2009-09-27', '2027-06-01'), b = ymdSince('2024-01-31', '2024-03-01'), c = ymdSince('2008-06-01', '2027-06-01'); return a.y === 17 && a.m === 8 && a.d === 5 && b.y === 0 && b.m === 1 && b.d === 1 && c.y === 19 && c.m === 0 && c.d === 0 && ddElapsed('2099-01-01', '2027-06-01') === ''; })(), 'ok');
     T('독서노트: 기본 촬영 없음·무소음만', !noteBar('x').includes('capture=') && noteBar('x').includes('nCam'), 'ok');
@@ -1606,7 +1609,7 @@ function runTests() {
     T('ETF 계산: 배정÷단가 내림 + 남는 돈 한 주씩', (() => { const a = { etfs: [{ name: 'A', code: '1', weight: 50 }, { name: 'B', code: '2', weight: 50 }], prices: { 1: 10000, 2: 30000 }, qtys: {} }, n = etfCalc(a, 100000, false), u = etfCalc(a, 100000, true), m = etfCalc({ ...a, qtys: { 1: 2 } }, 100000, false); return n.rows[0].qty === 5 && n.rows[1].qty === 1 && n.left === 20000 && u.rows[0].qty === 7 && u.left === 0 && m.bought === 50000 && m.left === 50000; })(), 'ok');
     T('ETF 내장 종가·기본 종목', etfClose('379800', '2026-12-04') > 0 && etfClose('379800', '2026-12-05') === etfClose('379800', '2026-12-04') && ETF_DEF.pension.length === 6 && ETF_DEF.irp.length === 4, 'ok');
     T('독서시간·ETF 직렬화 보존', (() => { const o = blank(); o.rd['2027-06-02'] = 31; o.etf.total = 500000; o.etf.accounts.irp.hist.push({ month: '2027-06', total: 1, bought: 1, left: 0 }); const n = normalize(JSON.parse(JSON.stringify(o))); return n.rd['2027-06-02'] === 31 && n.etf.total === 500000 && n.etf.accounts.irp.hist.length === 1 && n.etf.accounts.pension.etfs.length === 6; })(), 'ok');
-    T('외부 접속 코드 없음 (로또 불러오기 제거)', typeof fetchDraw === 'undefined' && typeof lottoSync === 'undefined', 'ok');
+    T('외부 접속 코드 없음 (로또 불러오기 제거)', typeof fetchDraw === 'undefined' && typeof lottoSync === 'undefined' && typeof buildGames === 'undefined', 'ok');
     T('꿈 키워드 → 고정 번호', dreamNums('바다에서 황금돼지').hit.join() === '돼지,물,금' && dreamNums('바다에서 황금돼지').nums.length === 6 && dreamNums('').nums.length === 0, dreamNums('바다에서 황금돼지').hit.join());
     const wl = wrapText('가나다라마바사아자차카타파하 abc def', 10, 60);
     T('PDF 줄바꿈 (한글 1칸·영문 반칸)', wl.length >= 3 && wl.every(l => [...l].reduce((a, c) => a + cw(c) * 10, 0) <= 60), wl.join('|'));
@@ -1682,10 +1685,9 @@ document.addEventListener('click', ev => {
     case 'snapRestore': { const sn = snapList().find(x => x.id === arg); if (sn && confirm(sn.ts + ' (' + sn.label + ') 시점으로 되돌릴까요?\n지금 상태는 "되돌리기 직전" 스냅샷으로 남아요.')) { restoreSnap(arg); toast('되돌렸어요'); render(); } break; }
     case 'snapDel': if (confirm('이 스냅샷을 지울까요?')) { snapSaveList(snapList().filter(x => x.id !== arg)); render(); } break;
     /* 로또 */
-    case 'lgNum': { const n = +arg, f = LG.fixed, x = LG.excl; if (f.includes(n)) { f.splice(f.indexOf(n), 1); x.push(n); } else if (x.includes(n)) x.splice(x.indexOf(n), 1); else if (f.length < 6) f.push(n); else { x.push(n); toast('고정수는 6개까지 — 제외로 지정했어요'); } render(); break; }
-    case 'lgClear': LG.fixed = []; LG.excl = []; render(); break;
-    case 'lgGame': lottoGame(); break;
-    case 'lgUndo': { S.lotto.tickets = S.lotto.tickets.filter(x => x.id !== LG.last); LG.last = null; save(); toast('저장을 취소했어요'); render(); break; }
+    case 'lgSpin': lottoSpin(); break;
+    case 'lgRec': lottoGame(); break;
+    case 'lgUndo': { S.lotto.tickets = S.lotto.tickets.filter(x => x.id !== LG.last); LG.last = null; LG.rec = null; save(); toast('저장을 취소했어요'); render(); break; }
     case 'lgAddTicket': addTicketSheet(); break;
     case 'lgDelTicket': if (confirm('이 번호를 장부에서 지울까요?')) { S.lotto.tickets = S.lotto.tickets.filter(x => String(x.id) !== arg); save(); render(); } break;
     case 'lgAddDraw': addDrawSheet(); break;
@@ -1729,7 +1731,8 @@ document.addEventListener('change', ev => {
   else if (e.dataset.nopt) NOTE[e.dataset.nopt] = e.checked;
   else if (e.dataset.nmode) NOTE.mode = e.dataset.nmode;
   else if (e.id === 'nQ') NOTE.q = e.value;
-  else if (e.id === 'lgDream') { LG.dream = e.value; render(); }
+  else if (e.id === 'lgDream') { LG.dream = e.value; LG.rec = null; render(); }
+  else if (e.id === 'lgFix') { LG.fixed = parseFixed(e.value); LG.rec = null; render(); }
   else if (e.id === 'fileIn') { if (e.files && e.files[0]) onImportFile(e.files[0]); e.value = ''; }
 });
 document.addEventListener('input', ev => { const de = ev.target.dataset || {}; if (de.note) { NOTE[de.note] = ev.target.value; return; } if (de.ntext != null) { const it = NOTE.items[+de.ntext]; if (it) it.text = ev.target.value; return; } if (/^a(Dep|Pen|Irp)In$/.test(ev.target.id)) { const sm = ['aDepIn', 'aPenIn', 'aIrpIn'].reduce((a, i) => a + (num($(i).value, 0, 1e7) || 0), 0); $('aSum').textContent = '= 합계 ' + fmtMan(sm); return; } if (ev.target.id === 'dq') { diaryQ = ev.target.value; const q = diaryQ.toLowerCase(); $('dList').innerHTML = diaryItems(S.diary.filter(d => !q || (d.title + ' ' + d.content).toLowerCase().includes(q)).sort((a, b) => b.date.localeCompare(a.date))); } });
