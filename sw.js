@@ -1,6 +1,6 @@
 /* LIFE 통합앱 서비스워커 — 앱 화면을 폰에 보관해 인터넷 없이도 열리게 함. 기록(localStorage)은 건드리지 않음 */
-const CACHE = 'life-app-v3.13';
-const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png'];
+const CACHE = 'life-app-v3.14';
+const SHELL = ['./', './index.html', './manifest.webmanifest', './etf.html', './icon-192.png', './icon-512.png', './icon-maskable-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('life-app-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
