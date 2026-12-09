@@ -2235,6 +2235,25 @@ if(typeof location !== "undefined" && location.protocol.startsWith("http") &&
     navigator.serviceWorker.register("./sw.js").catch(()=>{});
   });
 }
+
+/* ---------- 설치 버튼 (단독으로 열었을 때만; 앱 안 iframe에서는 숨김) ---------- */
+(function(){
+  if (window.top !== window.self) return;
+  if (matchMedia("(display-mode: standalone)").matches || navigator.standalone) return;
+  const APP_URL = "https://jhfafa2010.github.io/life-app/";
+  let ev = null;
+  const b = document.createElement("button");
+  b.type = "button"; b.textContent = "📲 설치";
+  b.style.cssText = "position:fixed;top:10px;right:10px;z-index:99;padding:8px 14px;border-radius:999px;border:1px solid #a78bfa;background:#8b5cf6;color:#fff;font:700 14px system-ui,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.4)";
+  b.onclick = ()=>{
+    if (ev) { ev.prompt(); ev.userChoice.finally(()=>{ ev = null; }); }
+    else if (!/^https?:$/.test(location.protocol)) { location.href = APP_URL; }
+    else { alert("브라우저 메뉴(⋮) → '홈 화면에 추가' 또는 '앱 설치'를 눌러 주세요."); }
+  };
+  window.addEventListener("beforeinstallprompt", e=>{ e.preventDefault(); ev = e; });
+  window.addEventListener("appinstalled", ()=>b.remove());
+  document.body.appendChild(b);
+})();
 </script>
 </body>
 </html>
