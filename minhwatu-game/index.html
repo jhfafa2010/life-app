@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>쉬운 민화투 — 어르신용 큰 글자 화투 게임</title>
+<meta name="description" content="70대 어르신도 편하게 즐기는 캐주얼 민화투. 큰 글자, 큰 카드, 같은 달 맞추기만 하면 됩니다.">
+<link rel="manifest" href="./manifest.webmanifest">
+<meta name="theme-color" content="#7f1d1d">
+<link rel="apple-touch-icon" href="./icons/icon-180.png">
+<link rel="stylesheet" href="./css/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div>
+    <h1>🌸 쉬운 민화투</h1>
+    <p class="subtitle">같은 달 꽃을 맞추면 가져가요 · 천천히, 크게</p>
+  </div>
+  <button id="installBtn" class="btn install" hidden>📲 앱 설치</button>
+</header>
+
+<main>
+  <section class="toolbar" aria-label="설정">
+    <button id="newGameBtn" class="btn big">🔄 새 게임</button>
+    <button id="howBtn" class="btn big">📖 게임 방법</button>
+    <button id="sizeBtn" class="btn big" aria-label="글자 크기 바꾸기">🔎 글자: 크게</button>
+    <button id="contrastBtn" class="btn big" aria-pressed="false">◐ 고대비</button>
+    <button id="soundBtn" class="btn big" aria-pressed="false">🔊 소리 안내: 끔</button>
+  </section>
+
+  <p id="status" class="status" role="status" aria-live="polite">새 게임을 눌러 시작하세요.</p>
+  <p id="hint" class="hint"></p>
+
+  <section class="scoreboard" aria-label="점수">
+    <div class="score you"><span>나</span><strong id="myScore">0점</strong><span id="myCount">딴 카드 0장</span></div>
+    <div class="score round"><span>남은 패</span><strong id="drawCount">-</strong><span id="roundInfo">-</span></div>
+    <div class="score com"><span>컴퓨터</span><strong id="comScore">0점</strong><span id="comCount">딴 카드 0장</span></div>
+  </section>
+
+  <section aria-label="컴퓨터 손패">
+    <h2>컴퓨터 패 <span class="small-note">(뒷면입니다)</span></h2>
+    <div id="comHand" class="hand com-hand"></div>
+  </section>
+
+  <section aria-label="바닥">
+    <h2>바닥 <span id="floorCount" class="small-note"></span></h2>
+    <div id="floor" class="floor"></div>
+    <div class="draw-row">
+      <button id="drawPileBtn" class="btn big draw-btn" disabled>🂠 패 뒤집기</button>
+      <div id="drawnCard" class="drawn" aria-live="polite"></div>
+      <button id="placeBtn" class="btn big" hidden>바닥에 놓기</button>
+    </div>
+  </section>
+
+  <section aria-label="내 손패">
+    <h2>내 패 <span class="small-note">— 카드를 한 장 누르세요</span></h2>
+    <div id="myHand" class="hand my-hand"></div>
+  </section>
+
+  <section class="taken" aria-label="딴 카드">
+    <h2>내가 딴 카드</h2>
+    <div id="myTaken" class="taken-list"></div>
+    <p id="myTakenSummary" class="taken-summary"></p>
+  </section>
+
+  <section class="records" aria-label="기록과 백업">
+    <h2>기록 · 백업</h2>
+    <p id="recordsText" class="records-text">아직 기록이 없습니다.</p>
+    <p class="notice">데이터는 이 기기에만 저장됩니다. 폰을 바꾸거나 브라우저 데이터를 지우면 사라지니 주기적으로 백업하세요.</p>
+    <div class="toolbar">
+      <button id="exportBtn" class="btn">💾 백업 내려받기 (JSON)</button>
+      <label class="btn file-btn" for="importFile">📥 백업 가져오기</label>
+      <input id="importFile" type="file" accept="application/json" hidden>
+    </div>
+    <p class="ios-note">아이폰은 설치 버튼이 안 보일 수 있어요. 사파리 → 공유 → 홈 화면에 추가를 눌러주세요.</p>
+  </section>
+</main>
+
+<dialog id="howDialog" class="dialog">
+  <h2>📖 게임 방법 — 아주 쉽게</h2>
+  <ol class="how-list">
+    <li><strong>1.</strong> 카드는 12개월 꽃 카드, 모두 48장입니다.</li>
+    <li><strong>2.</strong> 내 패에서 카드 한 장을 누릅니다.</li>
+    <li><strong>3.</strong> 바닥에 <strong>같은 달</strong> 카드가 있으면 빛나고, 그 카드를 누르면 두 장 다 가져옵니다.</li>
+    <li><strong>4.</strong> 같은 달이 없으면 <strong>“바닥에 놓기”</strong>를 누릅니다.</li>
+    <li><strong>5.</strong> 그다음 <strong>“패 뒤집기”</strong>를 누르고, 나온 카드도 같은 방법으로 가져가거나 놓습니다.</li>
+    <li><strong>6.</strong> 손에 카드가 없어지면 끝! 점수가 높은 쪽이 이깁니다.</li>
+  </ol>
+  <h3>점수 (쉬운 점수입니다)</h3>
+  <p class="how-score">🌞 광 30점 · 🐦 동물 20점 · 🎀 띠 10점 · 🍂 피 5점</p>
+  <h3>12개월 꽃</h3>
+  <p class="months">1월 소나무 · 2월 매화 · 3월 벚꽃 · 4월 등나무 · 5월 창포 · 6월 모란 · 7월 싸리 · 8월 억새(달) · 9월 국화 · 10월 단풍 · 11월 오동 · 12월 비</p>
+  <p>정식 민화투의 복잡한 족보는 빼고, <strong>같은 달 맞추기</strong>만 남긴 캐주얼 버전입니다. 시간 제한은 없습니다.</p>
+  <button id="closeHowBtn" class="btn big">닫기</button>
+</dialog>
+
+<dialog id="endDialog" class="dialog">
+  <h2 id="endTitle">게임 끝!</h2>
+  <p id="endText" class="end-text"></p>
+  <button id="againBtn" class="btn big">🔄 한 판 더 하기</button>
+  <button id="closeEndBtn" class="btn big secondary">닫기</button>
+</dialog>
+
+<script src="./js/app.js"></script>
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
+</script>
+</body>
+</html>
